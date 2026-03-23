@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traductor & Escáner Latino</title>
+    <script src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'></script>
+    <style>
+        :root { --green: #2e7d32; --yellow: #fbc02d; --dark: #121b22; --light: #f4f7f6; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--light); margin: 0; padding: 15px; display: flex; flex-direction: column; align-items: center; }
+        .card { background: white; padding: 20px; border-radius: 20px; box-shadow: 0 8px 20px rgba(0,0,0,0.1); width: 100%; max-width: 500px; border-top: 10px solid var(--yellow); box-sizing: border-box; }
+        h2 { text-align: center; color: var(--dark); margin-top: 0; font-size: 1.3rem; }
+        
+        /* Sección Cámara */
+        .camera-box { border: 2px dashed #bbb; border-radius: 15px; padding: 20px; text-align: center; cursor: pointer; background: #fafafa; transition: 0.3s; margin-bottom: 15px; }
+        .camera-box:hover { border-color: var(--green); background: #f0fdf4; }
+        #preview { width: 100%; border-radius: 10px; display: none; margin-top: 10px; border: 1px solid #ddd; }
+        
+        /* Selectores e Inputs */
+        .langs { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+        select { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #ddd; font-size: 0.9rem; }
+        textarea { width: 100%; height: 100px; padding: 12px; border: 1px solid #ddd; border-radius: 10px; margin-bottom: 10px; resize: none; box-sizing: border-box; font-family: inherit; }
+        
+        /* Botones */
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; font-size: 1rem; margin-bottom: 10px; transition: 0.2s; }
+        .btn-dark { background: var(--dark); color: white; }
+        .btn-green { background: var(--green); color: white; }
+        .btn:active { transform: scale(0.98); }
+
+        #status { font-size: 0.8rem; color: #666; text-align: center; margin-bottom: 10px; min-height: 1.2rem; }
+        
+        /* Resultado */
+        .resultado { background: #fffde7; padding: 15px; border-radius: 12px; border-left: 6px solid var(--green); display: none; animation: slideUp 0.3s ease-out; }
+        .resultado label { font-size: 0.7rem; font-weight: bold; color: #888; text-transform: uppercase; }
+        .resultado p { margin: 5px 0 0 0; font-size: 1.1rem; color: var(--dark); font-weight: 500; }
+
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>🇧🇷 Traductor & Lente Latino</h2>
+
+    <div class="camera-box" onclick="document.getElementById('file-input').click()">
+        <span id="cam-icon">📸 Sacar foto a Menú o Cartel</span>
+        <input type="file" id="file-input" accept="image/*" capture="environment" style="display:none" onchange="escanearImagen(event)">
+        <img id="preview" alt="Vista previa">
+    </div>
+
+    <div id="status"></div>
+
+    <div class="langs">
+        <select id="desde">
+            <option value="pt">Portugués</option>
+            <option value="es">Español</option>
+            <option value="en">Inglés</option>
+        </select>
+        <button onclick="invertir()" style="background:none; border:1px solid #ccc; border-radius:5px; cursor:pointer; padding:5px 8px;">⇄</button>
+        <select id="hasta">
+            <option value="es">Español Latino</option>
+            <option value="pt">Portugués</option>
+            <option value="en">Inglés</option>
+        </select>
+    </div>
+
+    <textarea id="input-text" placeholder="Escribí acá o usá la cámara arriba..."></textarea>
+    
+    <button class="btn btn-dark" onclick="traducir()">Traducir Texto</button>
+
+    <div id="box-res" class="resultado">
+        <label>Traducción:</label>
+        <p id="output-text"></p>
+        <button onclick="copiarTexto()" style="margin-top:10px; background:none; border:none; color:var(--green); cursor:pointer; font-size:0.8rem; font-weight:bold; padding:0;">[Copiar Resultado]</button>
+    </div>
+</div>
+
+<script>
+    // Invertir idiomas
+    function invertir() {
+        const d = document.getElementById('desde'), h = document.getElementById('hasta');
+        const tmp = d.value; d.value = h.value; h.value = tmp;
+    }
+
+    // Proceso de Lectura de Imagen (OCR)
+    async function escanearImagen(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const preview = document.getElementById('preview');
+        const status = document.getElementById('status');
+        const camIcon = document.getElementById('cam-icon');
+
+        preview.src = URL.createObjectURL(file);
+        preview.style.display = "block";
+        camIcon.style.display = "none";
+        status.innerText = "Leyendo imagen... esperá unos segundos.";
+
+        try {
+            // Reconoce Portugués y Español
+            const rec = await Tesseract.recognize(file, 'por+spa', {
+                logger: m => { if(m.status === 'recognizing text') status.innerText = `Escaneando: ${Math.round(m.progress * 100)}%`; }
+            });
+            document.getElementById('input-text').value = rec.data.text;
+            status.innerText = "¡Texto extraído con éxito!";
+        } catch (e) {
+            status.innerText = "Error al leer la imagen.";
+            console.error(e);
+        }
+    }
+
+    // Traducción con Filtro Latino
+    async function traducir() {
+        const txt = document.getElementById('input-text').value.trim();
+        const d = document.getElementById('desde').value;
+        const h = document.getElementById('hasta').value;
+        const resBox = document.getElementById('box-res');
+        const resTxt = document.getElementById('output-text');
+
+        if (!txt) return;
+
+        resTxt.innerText = "Traduciendo...";
+        resBox.style.display = "block";
+
+        try {
+            // Forzamos par de idiomas. Si el destino es español, usamos es-AR
+            let pair = `${d}|${h}`;
+            if (h === 'es') pair = `${d}|es-AR`;
+
+            const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(txt)}&langpair=${pair}`);
+            const data = await r.json();
+            let final = data.responseData.translatedText || "Sin respuesta";
+
+            // FILTRO LATINO AGRESIVO
+            if (h === 'es') {
+                final = final.toLowerCase()
+                    .replace(/repostar/g, "cargar nafta")
+                    .replace(/gasolinera/g, "estación de servicio")
+                    .replace(/combustible/g, "nafta")
+                    .replace(/coche/g, "auto")
+                    .replace(/conducir/g, "manejar")
+                    .replace(/aparcar/g, "estacionar")
+                    .replace(/zumo/g, "jugo")
+                    .replace(/billete/g, "boleto")
+                    .replace(/patata/g, "papa")
+                    .replace(/autobús/g, "colectivo")
+                    .replace(/ordenador/g, "computadora");
+                
+                final = final.charAt(0).toUpperCase() + final.slice(1);
+            }
+
+            resTxt.innerText = final;
+        } catch (e) {
+            resTxt.innerText = "Error de conexión.";
+        }
+    }
+
+    function copiarTexto() {
+        const t = document.getElementById('output-text').innerText;
+        navigator.clipboard.writeText(t);
+        alert("Texto copiado");
+    }
+</script>
+
+</body>
+</html>
